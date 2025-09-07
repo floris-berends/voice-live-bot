@@ -6,7 +6,7 @@ import json
 import logging
 import uuid
 
-from azure.identity.aio import ManagedIdentityCredential
+from azure.identity.aio import ClientSecretCredential, DefaultAzureCredential
 from websockets.asyncio.client import connect as ws_connect
 from websockets.typing import Data
 
@@ -16,30 +16,38 @@ logger = logging.getLogger(__name__)
 def session_config():
     """Returns the default session configuration for Voice Live."""
     return {
-        "type": "session.update",
-        "session": {
-            "instructions": "You are a helpful AI assistant responding in natural, engaging language.",
-            "turn_detection": {
-                "type": "azure_semantic_vad",
-                "threshold": 0.3,
-                "prefix_padding_ms": 200,
-                "silence_duration_ms": 200,
-                "remove_filler_words": False,
-                "end_of_utterance_detection": {
-                    "model": "semantic_detection_v1",
-                    "threshold": 0.01,
-                    "timeout": 2,
+            "type": "session.update",
+            "session": {
+                "turn_detection": {
+                    "type": "azure_semantic_vad",
+                    "threshold": 0.3,
+                    "prefix_padding_ms": 200,
+                    "silence_duration_ms": 200,
+                    "remove_filler_words": False,
+                    "end_of_utterance_detection": {
+                        "model": "semantic_detection_v1",
+                        "threshold": 0.01,
+                        "timeout": 2,
+                    },
+                },
+                # "input_audio_transcription": {
+                #     "model": "azure-speech", 
+                #     "language": "Dutch"
+                # },
+                "input_audio_noise_reduction": {
+                    "type": "azure_deep_noise_suppression"
+                },
+                "input_audio_echo_cancellation": {
+                    "type": "server_echo_cancellation"
+                },
+                "voice": {
+                    "name": "nl-NL-FennaNeural",
+                    "type": "azure-standard",
+                    "temperature": 0.8,
                 },
             },
-            "input_audio_noise_reduction": {"type": "azure_deep_noise_suppression"},
-            "input_audio_echo_cancellation": {"type": "server_echo_cancellation"},
-            "voice": {
-                "name": "en-US-Aria:DragonHDLatestNeural",
-                "type": "azure-standard",
-                "temperature": 0.8,
-            },
-        },
-    }
+            "event_id": ""
+        }
 
 
 class ACSMediaHandler:
@@ -49,7 +57,13 @@ class ACSMediaHandler:
         self.endpoint = config["AZURE_VOICE_LIVE_ENDPOINT"]
         self.model = config["VOICE_LIVE_MODEL"]
         self.api_key = config["AZURE_VOICE_LIVE_API_KEY"]
-        self.client_id = config["AZURE_USER_ASSIGNED_IDENTITY_CLIENT_ID"]
+        self.agent_id = config["AI_FOUNDRY_AGENT_ID"]
+        self.project_name = config["AI_FOUNDRY_PROJECT_NAME"]
+        self.api_version = config["AZURE_VOICE_LIVE_API_VERSION"]
+        self.api_key = config["AZURE_VOICE_LIVE_API_KEY"]
+        self.client_id = config.get("AZURE_CLIENT_ID")
+        self.tenant_id = config.get("AZURE_TENANT_ID")
+        self.client_secret = config.get("AZURE_CLIENT_SECRET")
         self.send_queue = asyncio.Queue()
         self.ws = None
         self.send_task = None
@@ -61,27 +75,29 @@ class ACSMediaHandler:
 
     async def connect(self):
         """Connects to Azure Voice Live API via WebSocket."""
-        url = f"{self.endpoint}/voice-live/realtime?api-version=2025-05-01-preview&model={self.model}"
+        scopes = "https://ai.azure.com/.default"
+        async with ClientSecretCredential(
+            tenant_id="2dd936c5-9cd2-4322-b37f-0910c8360d2f", 
+            client_id="1149a7cb-5008-4581-a061-c3a6f010028d",
+            client_secret="r4u8Q~O_FxhwIfxicbJtxcIN3qVcDpsec7oFDc-0") as credential:
+            token = await credential.get_token(scopes)
+        auth_header = {"Authorization": f"Bearer {token.token}"}
+        request_id = uuid.uuid4()
+        headers = {"x-ms-client-request-id": str(request_id), **auth_header}
+        azure_ws_endpoint = self.endpoint.rstrip('/').replace("https://", "wss://")
+        url = f"{azure_ws_endpoint}/voice-live/realtime?api-version={self.api_version}&agent-project-name={self.project_name}&agent-id={self.agent_id}&agent-access-token={token.token}"
         url = url.replace("https://", "wss://")
-
-        headers = {"x-ms-client-request-id": self._generate_guid()}
-
-        if self.client_id:
-            credential = ManagedIdentityCredential(
-                managed_identity_client_id=self.client_id
-            )
-            token = await credential.get_token(
-                "https://cognitiveservices.azure.com/.default"
-            )
-            headers["Authorization"] = f"Bearer {token.token}"
-        else:
-            headers["api-key"] = self.api_key
-
+        url = f"wss://aifoundry-qdirector-ydke4.services.ai.azure.com/voice-live/realtime?api-version=2025-05-01-preview&agent-project-name=aifoundry-qdirector-ydke4-01&agent-id=asst_WrVitRAo3yjHjRBgfAi5bxE0&agent-access-token={token.token}"
         self.ws = await ws_connect(url, additional_headers=headers)
         logger.info("[VoiceLiveACSHandler] Connected to Voice Live API")
+        
+
+        # session_update = session_config()
+        # connection.send(json.dumps(session_update))
+        # print("Session created: ", json.dumps(session_update))
 
         await self._send_json(session_config())
-        await self._send_json({"type": "response.create"})
+        #await self._send_json({"type": "response.create"})
 
         asyncio.create_task(self._receiver_loop())
         self.send_task = asyncio.create_task(self._sender_loop())

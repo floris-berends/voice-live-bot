@@ -3,42 +3,60 @@
 ###############################################
 FROM python:3.12-slim-bookworm AS base
 
-###############
-# Build stage #
-###############
-FROM base AS builder
-
-## Install and configure UV, see https://docs.astral.sh/uv/ for more information
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
-
-# - Silence uv complaining about not being able to use hard links,
-# - tell uv to byte-compile packages for faster application startups,
+# Environment variables for UV and Python
 ENV UV_LINK_MODE=copy \
     UV_COMPILE_BYTECODE=1 \
-    UV_PROJECT_ENVIRONMENT=/app/.venv
+    UV_PROJECT_ENVIRONMENT=/app/.venv \
+    LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu:$LD_LIBRARY_PATH \
+    PYTHONUNBUFFERED=1
 
-COPY uv.lock pyproject.toml /app/
+################################
+# Builder stage (compiles deps)#
+################################
+FROM base AS builder
+
+# Copy UV package manager
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+
+# Install system dependencies for PortAudio and build tools
+RUN apt-get update && apt-get install -y \
+    build-essential \
+    libportaudio2 \
+    portaudio19-dev \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 
-# Sync the project into a new environment, using the frozen lockfile
+# Copy lockfile and pyproject
+COPY uv.lock pyproject.toml /app/
+
+# Sync Python dependencies
 RUN uv sync --frozen --no-dev --no-install-project --no-editable --all-packages
 
+# Force rebuild pyaudio against system PortAudio
+RUN uv pip install --system --force-reinstall --no-binary :all: pyaudio
+
+# Copy application code
 COPY *.py *.md /app/
 COPY app /app/app/
 COPY static /app/static/
+COPY .env /app/
 
-###############
-# Final image #
-###############
+################################
+# Final runtime image
+################################
 FROM base
 
-RUN groupadd -r app
-RUN useradd -r -d /app -g app -N app
+# Create non-root user
+RUN groupadd -r app && useradd -r -d /app -g app -N app
 
-COPY --from=builder --chown=app:app /app /app
 WORKDIR /app
 
-ENV PYTHONUNBUFFERED=1
+# Copy built app and virtual environment from builder
+COPY --from=builder --chown=app:app /app /app
 
+# Expose port
 EXPOSE 8000
-ENTRYPOINT ["/app/.venv/bin/python",  "server.py"]
+
+# Run server
+ENTRYPOINT ["/app/.venv/bin/python", "server.py"]

@@ -18,6 +18,10 @@ app.config["ACS_DEV_TUNNEL"] = os.getenv("ACS_DEV_TUNNEL", "")
 app.config["AZURE_USER_ASSIGNED_IDENTITY_CLIENT_ID"] = os.getenv(
     "AZURE_USER_ASSIGNED_IDENTITY_CLIENT_ID", ""
 )
+app.config["AI_FOUNDRY_AGENT_ID"] = os.getenv("AI_FOUNDRY_AGENT_ID")
+app.config["AI_FOUNDRY_PROJECT_NAME"] = os.getenv("AI_FOUNDRY_PROJECT_NAME")
+app.config["AZURE_VOICE_LIVE_API_VERSION"] = os.getenv("AZURE_VOICE_LIVE_API_VERSION")
+app.config["AZURE_VOICE_LIVE_API_KEY"] = os.getenv("AZURE_VOICE_LIVE_API_KEY")
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s: %(message)s"
