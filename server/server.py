@@ -12,7 +12,6 @@ load_dotenv()
 app = Quart(__name__)
 app.config["AZURE_VOICE_LIVE_API_KEY"] = os.getenv("AZURE_VOICE_LIVE_API_KEY", "")
 app.config["AZURE_VOICE_LIVE_ENDPOINT"] = os.getenv("AZURE_VOICE_LIVE_ENDPOINT")
-app.config["VOICE_LIVE_MODEL"] = os.getenv("VOICE_LIVE_MODEL", "gpt-4o-mini")
 app.config["ACS_CONNECTION_STRING"] = os.getenv("ACS_CONNECTION_STRING")
 app.config["ACS_DEV_TUNNEL"] = os.getenv("ACS_DEV_TUNNEL", "")
 app.config["AZURE_USER_ASSIGNED_IDENTITY_CLIENT_ID"] = os.getenv(
@@ -22,6 +21,9 @@ app.config["AI_FOUNDRY_AGENT_ID"] = os.getenv("AI_FOUNDRY_AGENT_ID")
 app.config["AI_FOUNDRY_PROJECT_NAME"] = os.getenv("AI_FOUNDRY_PROJECT_NAME")
 app.config["AZURE_VOICE_LIVE_API_VERSION"] = os.getenv("AZURE_VOICE_LIVE_API_VERSION")
 app.config["AZURE_VOICE_LIVE_API_KEY"] = os.getenv("AZURE_VOICE_LIVE_API_KEY")
+app.config["AZURE_TENANT_ID"] = os.getenv("AZURE_TENANT_ID")
+app.config["AZURE_CLIENT_ID"] = os.getenv("AZURE_CLIENT_ID")
+app.config["AZURE_CLIENT_SECRET"] = os.getenv("AZURE_CLIENT_SECRET")
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s: %(message)s"
