@@ -20,7 +20,7 @@ def session_config():
         "session": {
             "input_audio_transcription": {
                 "model": "azure-fast-transcription",
-                "language": "nl-nl",
+                "language": "nl-nl, en-us",
                 "phrase_list": [
                     "Dasboard",
                     "AI",
